@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Temple Dash 3D</title>
+    <!-- Tailwind CSS for crisp, responsive HUD and Overlays -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 for 3D Rendering -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts for Ancient Temple Typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #131c15;
+            font-family: 'Inter', sans-serif;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .font-temple {
+            font-family: 'Cinzel', serif;
+        }
+        .gold-gradient-text {
+            background: linear-gradient(180deg, #fde047 0%, #eab308 50%, #a16207 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8));
+        }
+        .temple-btn {
+            background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+            border: 2px solid #fef08a;
+            box-shadow: 0 6px 0 #78350f, 0 12px 20px rgba(0, 0, 0, 0.5);
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+        }
+        .temple-btn:hover {
+            filter: brightness(1.1);
+            transform: translateY(-1px);
+        }
+        .temple-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #78350f, 0 4px 10px rgba(0, 0, 0, 0.5);
+        }
+        .hud-pill {
+            background: rgba(20, 28, 22, 0.75);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(250, 204, 21, 0.35);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+        }
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.04); }
+        }
+        .animate-pulse-slow {
+            animation: pulseGlow 2.5s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <!-- 3D WebGL Canvas Container -->
+        <div id="canvas-wrapper" class="w-full h-full"></div>
+
+        <!-- Top HUD (Visible during gameplay) -->
+        <div id="hud" class="hidden absolute top-0 left-0 w-full p-4 sm:p-6 flex justify-between items-start pointer-events-none z-10">
+            <!-- Left: Score & Distance -->
+            <div class="flex flex-col gap-2">
+                <div class="hud-pill px-4 py-2 rounded-2xl flex items-center gap-3">
+                    <span class="text-xs uppercase tracking-wider text-amber-200/80 font-semibold">Score</span>
+                    <span id="score-display" class="text-2xl sm:text-3xl font-extrabold text-white tabular-nums">0</span>
+                </div>
+                <div class="hud-pill px-3.5 py-1.5 rounded-xl flex items-center gap-2 self-start">
+                    <span class="text-xs uppercase tracking-wider text-emerald-300/80 font-semibold">Best</span>
+                    <span id="hud-best-display" class="text-sm font-bold text-amber-300 tabular-nums">0</span>
+                </div>
+            </div>
+
+            <!-- Right: Coins & Sound Toggle -->
+            <div class="flex items-center gap-3">
+                <div class="hud-pill px-4 py-2 rounded-2xl flex items-center gap-2.5">
+                    <!-- Inline SVG Gold Coin Icon -->
+                    <svg class="w-6 h-6 text-yellow-400 drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+                        <circle cx="12" cy="12" r="10" fill="#eab308" stroke="#fef08a" stroke-width="2"/>
+                        <circle cx="12" cy="12" r="6" fill="none" stroke="#ca8a04" stroke-width="1.5"/>
+                        <text x="12" y="16" text-anchor="middle" font-size="11" font-weight="bold" fill="#fef08a">$</text>
+                    </svg>
+                    <span id="coins-display" class="text-xl sm:text-2xl font-extrabold text-yellow-300 tabular-nums">0</span>
+                </div>
+
+                <button id="sound-toggle-btn" class="pointer-events-auto hud-pill p-3 rounded-2xl text-amber-200 hover:text-white transition" title="Toggle Sound">
+                    <!-- Sound On Icon -->
+                    <svg id="icon-sound-on" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                    </svg>
+                    <!-- Sound Off Icon -->
+                    <svg id="icon-sound-off" class="w-6 h-6 hidden text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Speed Boost / Milestone Toast -->
+        <div id="toast-banner" class="pointer-events-none opacity-0 transition-opacity duration-300 absolute top-24 left-1/2 -translate-x-1/2 z-10">
+            <div class="bg-amber-500/90 text-stone-950 font-temple font-black px-5 py-1.5 rounded-full text-sm sm:text-base tracking-widest uppercase shadow-lg border border-yellow-200">
+                Speed Increasing!
+            </div>
+        </div>
+
+        <!-- Start Screen Overlay -->
+        <div id="start-screen" class="absolute inset-0 bg-gradient-to-b from-black/60 via-stone-950/75 to-black/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 z-20">
+            <div class="max-w-md w-full text-center flex flex-col items-center">
+                <div class="inline-block px-4 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold tracking-widest uppercase mb-3">
+                    Ancient Relic Runner
+                </div>
+                <h1 class="font-temple text-5xl sm:text-6xl font-black tracking-wider gold-gradient-text mb-2">
+                    TEMPLE DASH
+                </h1>
+                <p class="text-stone-300 text-sm sm:text-base mb-8 max-w-xs">
+                    Outrun the temple curse! Dodge fallen logs, leap over fire traps, and slide beneath stone arches.
+                </p>
+
+                <!-- High Score Badge -->
+                <div class="hud-pill px-6 py-3 rounded-2xl mb-8 flex items-center gap-3">
+                    <span class="text-amber-200/80 text-xs uppercase font-bold tracking-wider">High Score</span>
+                    <span id="start-high-score" class="text-2xl font-black text-amber-400 tabular-nums">0</span>
+                </div>
+
+                <!-- Play Button -->
+                <button id="start-btn" class="temple-btn animate-pulse-slow w-64 py-4 rounded-2xl font-temple text-xl sm:text-2xl font-black text-stone-950 tracking-wider uppercase cursor-pointer">
+                    Run Now
+                </button>
+
+                <!-- Controls Guide -->
+                <div class="mt-10 grid grid-cols-2 gap-3 w-full text-left text-xs text-stone-300">
+                    <div class="bg-white/5 border border-white/10 p-3 rounded-xl flex items-center gap-2.5">
+                        <span class="bg-amber-500/20 text-amber-300 font-bold px-2 py-1 rounded-lg">A / D / ◀ ▶</span>
+                        <span>Switch Lanes</span>
+                    </div>
+                    <div class="bg-white/5 border border-white/10 p-3 rounded-xl flex items-center gap-2.5">
+                        <span class="bg-amber-500/20 text-amber-300 font-bold px-2 py-1 rounded-lg">W / ▲</span>
+                        <span>Jump High</span>
+                    </div>
+                    <div class="bg-white/5 border border-white/10 p-3 rounded-xl flex items-center gap-2.5">
+                        <span class="bg-amber-500/20 text-amber-300 font-bold px-2 py-1 rounded-lg">S / ▼</span>
+                        <span>Slide Under</span>
+                    </div>
+                    <div class="bg-white/5 border border-white/10 p-3 rounded-xl flex items-center gap-2.5">
+                        <span class="bg-emerald-500/20 text-emerald-300 font-bold px-2 py-1 rounded-lg">SWIPE</span>
+                        <span>Touch Controls</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Over Screen Overlay -->
+        <div id="gameover-screen" class="hidden absolute inset-0 bg-black/80 backdrop-blur-md flex flex-col items-center justify-center p-6 z-20">
+            <div class="max-w-md w-full bg-stone-900/90 border-2 border-amber-500/40 rounded-3xl p-6 sm:p-8 text-center shadow-2xl">
+                <p id="crash-reason" class="text-red-400 text-xs font-bold uppercase tracking-widest mb-1">
+                    Trapped in the Ruins
+                </p>
+                <h2 class="font-temple text-4xl sm:text-5xl font-black text-white mb-6">
+                    GAME OVER
+                </h2>
+
+                <!-- New High Score Banner -->
+                <div id="new-record-badge" class="hidden mb-5 py-1.5 px-4 rounded-full bg-gradient-to-r from-amber-500/30 via-yellow-400/40 to-amber-500/30 border border-yellow-300 text-yellow-200 text-xs font-extrabold uppercase tracking-widest">
+                    New High Score!
+                </div>
+
+                <!-- Run Statistics -->
+                <div class="grid grid-cols-3 gap-3 mb-8">
+                    <div class="bg-black/40 border border-white/10 p-3 rounded-2xl">
+                        <div class="text-[11px] uppercase text-stone-400 font-semibold mb-1">Final Score</div>
+                        <div id="final-score" class="text-xl sm:text-2xl font-black text-white tabular-nums">0</div>
+                    </div>
+                    <div class="bg-black/40 border border-white/10 p-3 rounded-2xl">
+                        <div class="text-[11px] uppercase text-stone-400 font-semibold mb-1">Coins</div>
+                        <div id="final-coins" class="text-xl sm:text-2xl font-black text-yellow-400 tabular-nums">0</div>
+                    </div>
+                    <div class="bg-black/40 border border-white/10 p-3 rounded-2xl">
+                        <div class="text-[11px] uppercase text-stone-400 font-semibold mb-1">Best</div>
+                        <div id="final-best" class="text-xl sm:text-2xl font-black text-emerald-400 tabular-nums">0</div>
+                    </div>
+                </div>
+
+                <button id="restart-btn" class="temple-btn w-full py-4 rounded-2xl font-temple text-xl font-black text-stone-950 tracking-wider uppercase cursor-pointer">
+                    Run Again
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * TEMPLE DASH 3D - COMPLETE ENDLESS RUNNER ENGINE
+         * ============================================================================
+         * Features:
+         * - Three.js 3D Temple & Jungle procedural world generation
+         * - 3-Lane movement with smooth interpolation, jumping physics, and sliding
+         * - Distinct obstacle types: Low Logs, Fire Traps, High Stone Arches, Pillars
+         * - Spinning 3D Gold Coins with magnetic/sparkle feedback
+         * - Web Audio API procedural sound effects (jump, slide, lane shift, coin, crash)
+         * - Full Keyboard (WASD / Arrows) and Touch Swipe controls
+         * - LocalStorage High Score persistence
+         */
+
+        // ============================================================================
+        // 1. PROCEDURAL SOUND ENGINE (WEB AUDIO API)
+        // ============================================================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) {
+                        this.ctx = new AudioContext();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            playLaneSwitch() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(380, now + 0.08);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.09);
+            }
+
+            playJump() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(190, now);
+                osc.frequency.exponentialRampToValueAtTime(520, now + 0.22);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.24);
+            }
+
+            playSlide() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                // Filtered white noise burst for sliding friction sound
+                const bufferSize = this.ctx.sampleRate * 0.28;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(900, now);
+                filter.frequency.exponentialRampToValueAtTime(300, now + 0.28);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            }
+
+            playCoin() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(987.77, now); // B5
+                osc.frequency.setValueAtTime(1318.51, now + 0.06); // E6
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.22);
+            }
+
+            playCrash() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.exponentialRampToValueAtTime(36, now + 0.45);
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.46);
+            }
+        }
+
+        // ============================================================================
+        // 2. GAME CONFIGURATION & STATE
+        // ============================================================================
+        const CONFIG = {
+            LANE_WIDTH: 2.7,
+            LANES: [-2.7, 0, 2.7], // Left (-1), Center (0), Right (1)
+            GRAVITY: -46,
+            JUMP_VELOCITY: 17.5,
+            SLIDE_DURATION: 0.68,
+            BASE_SPEED: 24,
+            MAX_SPEED: 54,
+            SPEED_INCREMENT: 0.42, // Speed gain per second
+            TILE_LENGTH: 16,
+            VISIBLE_TILES: 11,
+            PLAYER_STAND_HEIGHT: 1.75,
+            PLAYER_SLIDE_HEIGHT: 0.75
+        };
+
+        const STATE = {
+            mode: 'START', // START, PLAYING, GAMEOVER
+            score: 0,
+            coins: 0,
+            highScore: parseInt(localStorage.getItem('templeDashHighScore') || '0', 10),
+            speed: CONFIG.BASE_SPEED,
+            distance: 0,
+            lastMilestone: 0,
+            // Player State
+            currentLane: 1, // Index 0, 1, 2 -> defaults to 1 (Center)
+            targetX: 0,
+            playerY: 0,
+            velocityY: 0,
+            isJumping: false,
+            isSliding: false,
+            slideTimer: 0,
+            runCycle: 0,
+            screenShake: 0
+        };
+
+        const sound = new SoundEngine();
+
+        // ============================================================================
+        // 3. THREE.JS SCENE, CAMERA, LIGHTING & MATERIALS
+        // ============================================================================
+        const container = document.getElementById('canvas-wrapper');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x16261b);
+        scene.fog = new THREE.FogExp2(0x16261b, 0.0115);
+
+        const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 160);
+        camera.position.set(0, 5.4, 8.8);
+        camera.lookAt(0, 1.5, -10);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Lighting Setup (Atmospheric Jungle Sunlight + Warm Torch Rim)
+        const ambientLight = new THREE.HemisphereLight(0xbbf7d0, 0x292524, 0.75);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfef08a, 1.15);
+        dirLight.position.set(18, 32, 16);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 90;
+        const d = 22;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        // Shared Materials (Reused for performance)
+        const materials = {
+            stoneMain: new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.85, metalness: 0.05 }),
+            stoneDark: new THREE.MeshStandardMaterial({ color: 0x3f3b37, roughness: 0.9 }),
+            stoneMoss: new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.9 }),
+            stoneTrim: new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.75 }),
+            woodLog: new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 }),
+            woodBark: new THREE.MeshStandardMaterial({ color: 0x3e2512, roughness: 0.95 }),
+            fireCore: new THREE.MeshBasicMaterial({ color: 0xfef08a }),
+            fireFlame: new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.85 }),
+            goldCoin: new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.35, metalness: 0.85, roughness: 0.2 }),
+            jungleFoliage: new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 }),
+            jungleDark: new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.9 }),
+            // Explorer Character Materials
+            skin: new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.6 }),
+            shirt: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 }),
+            pants: new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.8 }),
+            hat: new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }),
+            backpack: new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 })
+        };
+
+        // ============================================================================
+        // 4. PLAYER CHARACTER MODEL (ARTICULATED EXPLORER)
+        // ============================================================================
+        const playerGroup = new THREE.Group();
+        scene.add(playerGroup);
+
+        // Articulated sub-parts for smooth running, jumping, and sliding animations
+        const playerParts = {};
+
+        function buildPlayer() {
+            // Torso
+            const torsoGeo = new THREE.BoxGeometry(0.68, 0.78, 0.4);
+            playerParts.torso = new THREE.Mesh(torsoGeo, materials.shirt);
+            playerParts.torso.position.y = 1.05;
+            playerParts.torso.castShadow = true;
+            playerGroup.add(playerParts.torso);
+
+            // Backpack
+            const packGeo = new THREE.BoxGeometry(0.52, 0.62, 0.28);
+            const pack = new THREE.Mesh(packGeo, materials.backpack);
+            pack.position.set(0, 0.04, 0.32);
+            pack.castShadow = true;
+            playerParts.torso.add(pack);
+
+            // Head
+            const headGeo = new THREE.BoxGeometry(0.46, 0.46, 0.46);
+            playerParts.head = new THREE.Mesh(headGeo, materials.skin);
+            playerParts.head.position.set(0, 0.65, 0);
+            playerParts.head.castShadow = true;
+            playerParts.torso.add(playerParts.head);
+
+            // Explorer Fedora Hat
+            const brimGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.06, 16);
+            const brim = new THREE.Mesh(brimGeo, materials.hat);
+            brim.position.set(0, 0.24, 0);
+            playerParts.head.add(brim);
+
+            const crownGeo = new THREE.CylinderGeometry(0.24, 0.28, 0.24, 16);
+            const crown = new THREE.Mesh(crownGeo, materials.hat);
+            crown.position.set(0, 0.36, 0);
+            playerParts.head.add(crown);
+
+            // Left & Right Arms
+            const armGeo = new THREE.BoxGeometry(0.22, 0.66, 0.22);
+            playerParts.leftArm = new THREE.Mesh(armGeo, materials.skin);
+            playerParts.leftArm.position.set(-0.48, 0.05, 0);
+            playerParts.leftArm.castShadow = true;
+            playerParts.torso.add(playerParts.leftArm);
+
+            playerParts.rightArm = new THREE.Mesh(armGeo, materials.skin);
+            playerParts.rightArm.position.set(0.48, 0.05, 0);
+            playerParts.rightArm.castShadow = true;
+            playerParts.torso.add(playerParts.rightArm);
+
+            // Left & Right Legs
+            const legGeo = new THREE.BoxGeometry(0.26, 0.68, 0.28);
+            playerParts.leftLeg = new THREE.Mesh(legGeo, materials.pants);
+            playerParts.leftLeg.position.set(-0.19, 0.34, 0);
+            playerParts.leftLeg.castShadow = true;
+            playerGroup.add(playerParts.leftLeg);
+
+            playerParts.rightLeg = new THREE.Mesh(legGeo, materials.pants);
+            playerParts.rightLeg.position.set(0.19, 0.34, 0);
+            playerParts.rightLeg.castShadow = true;
+            playerGroup.add(playerParts.rightLeg);
+        }
+        buildPlayer();
+
+        // ============================================================================
+        // 5. WORLD GENERATION: TEMPLE TRACK, OBSTACLES & COINS
+        // ============================================================================
+        const trackTiles = [];
+        const obstacles = [];
+        const coins = [];
+        const particles = [];
+
+        const TRACK_WIDTH = CONFIG.LANE_WIDTH * 3 + 1.2;
+
+        // Create a single reusable Temple Stone Walkway Segment with Jungle Borders
+        function createTrackTile(zPos) {
+            const tileGroup = new THREE.Group();
+            tileGroup.position.z = zPos;
+
+            // Main Stone Causeway
+            const roadGeo = new THREE.BoxGeometry(TRACK_WIDTH, 1.2, CONFIG.TILE_LENGTH);
+            const road = new THREE.Mesh(roadGeo, materials.stoneMain);
+            road.position.y = -0.6;
+            road.receiveShadow = true;
+            tileGroup.add(road);
+
+            // Carved Stone Curbs on Left and Right
+            const curbGeo = new THREE.BoxGeometry(0.65, 1.45, CONFIG.TILE_LENGTH);
+            const leftCurb = new THREE.Mesh(curbGeo, materials.stoneTrim);
+            leftCurb.position.set(-TRACK_WIDTH / 2 - 0.3, -0.45, 0);
+            leftCurb.receiveShadow = true;
+            leftCurb.castShadow = true;
+            tileGroup.add(leftCurb);
+
+            const rightCurb = new THREE.Mesh(curbGeo, materials.stoneTrim);
+            rightCurb.position.set(TRACK_WIDTH / 2 + 0.3, -0.45, 0);
+            rightCurb.receiveShadow = true;
+            rightCurb.castShadow = true;
+            tileGroup.add(rightCurb);
+
+            // Subtle Lane Divider Grooves
+            for (let x of [-CONFIG.LANE_WIDTH / 2, CONFIG.LANE_WIDTH / 2]) {
+                const lineGeo = new THREE.BoxGeometry(0.12, 0.04, CONFIG.TILE_LENGTH - 0.4);
+                const line = new THREE.Mesh(lineGeo, materials.stoneDark);
+                line.position.set(x, 0.01, 0);
+                line.receiveShadow = true;
+                tileGroup.add(line);
+            }
+
+            // Temple Pillars & Jungle Foliage along the sides
+            const sideSigns = [-1, 1];
+            sideSigns.forEach((side) => {
+                // Ancient Pillar every tile
+                const pillarX = side * (TRACK_WIDTH / 2 + 1.35);
+                const pillarGeo = new THREE.BoxGeometry(1.1, 6.2, 1.1);
+                const pillar = new THREE.Mesh(pillarGeo, materials.stoneDark);
+                pillar.position.set(pillarX, 2.5, 0);
+                pillar.castShadow = true;
+                pillar.receiveShadow = true;
+                tileGroup.add(pillar);
+
+                // Moss cap on pillar
+                const capGeo = new THREE.BoxGeometry(1.35, 0.45, 1.35);
+                const cap = new THREE.Mesh(capGeo, materials.stoneMoss);
+                cap.position.set(pillarX, 5.6, 0);
+                tileGroup.add(cap);
+
+                // Dense Jungle Trees / Bushes outside the temple walls
+                for (let i = 0; i < 2; i++) {
+                    const treeX = side * (TRACK_WIDTH / 2 + 4.5 + Math.random() * 6);
+                    const treeZ = (Math.random() - 0.5) * CONFIG.TILE_LENGTH;
+                    const foliageGeo = new THREE.DodecahedronGeometry(2.2 + Math.random() * 1.5, 1);
+                    const foliage = new THREE.Mesh(
+                        foliageGeo,
+                        Math.random() > 0.4 ? materials.jungleFoliage : materials.jungleDark
+                    );
+                    foliage.position.set(treeX, 1.5 + Math.random() * 2.5, treeZ);
+                    tileGroup.add(foliage);
+                }
+            });
+
+            scene.add(tileGroup);
+            return tileGroup;
+        }
+
+        // Spawn Obstacle Types:
+        // 'LOG'  -> Low obstacle (Must JUMP over)
+        // 'FIRE' -> Low fire pit trap (Must JUMP over)
+        // 'ARCH' -> High stone arch / hanging branch (Must SLIDE under)
+        // 'WALL' -> Full tall temple totem block (Must SWITCH LANES around)
+        function spawnObstacle(laneIndex, zPos, type) {
+            const xPos = CONFIG.LANES[laneIndex];
+            const group = new THREE.Group();
+            group.position.set(xPos, 0, zPos);
+
+            let hitbox = {
+                lane: laneIndex,
+                type: type,
+                minY: 0,
+                maxY: 1.5,
+                halfDepth: 0.65
+            };
+
+            if (type === 'LOG') {
+                // Fallen mossy jungle log across the lane
+                const logGeo = new THREE.CylinderGeometry(0.48, 0.52, CONFIG.LANE_WIDTH * 0.88, 12);
+                logGeo.rotateZ(Math.PI / 2);
+                const log = new THREE.Mesh(logGeo, materials.woodLog);
+                log.position.y = 0.5;
+                log.castShadow = true;
+                log.receiveShadow = true;
+                group.add(log);
+
+                // Moss patch on top
+                const mossGeo = new THREE.BoxGeometry(1.4, 0.16, 0.45);
+                const moss = new THREE.Mesh(mossGeo, materials.stoneMoss);
+                moss.position.set(0, 0.96, 0);
+                group.add(moss);
+
+                hitbox.minY = 0;
+                hitbox.maxY = 0.98;
+                hitbox.halfDepth = 0.52;
+            } else if (type === 'FIRE') {
+                // Ancient Stone Brazier with roaring flames (Jump over!)
+                const baseGeo = new THREE.BoxGeometry(CONFIG.LANE_WIDTH * 0.84, 0.35, 1.1);
+                const base = new THREE.Mesh(baseGeo, materials.stoneDark);
+                base.position.y = 0.18;
+                base.castShadow = true;
+                group.add(base);
+
+                // Flame cones
+                for (let i = -2; i <= 2; i++) {
+                    const flameGeo = new THREE.ConeGeometry(0.24, 0.85, 7);
+                    const flame = new THREE.Mesh(flameGeo, i % 2 === 0 ? materials.fireFlame : materials.fireCore);
+                    flame.position.set(i * 0.42, 0.68, 0);
+                    group.add(flame);
+                }
+
+                hitbox.minY = 0;
+                hitbox.maxY = 1.05;
+                hitbox.halfDepth = 0.55;
+            } else if (type === 'ARCH') {
+                // High Ancient Stone Beam supported by narrow side posts (Slide under!)
+                const postGeo = new THREE.BoxGeometry(0.32, 2.7, 0.55);
+                const leftPost = new THREE.Mesh(postGeo, materials.stoneDark);
+                leftPost.position.set(-CONFIG.LANE_WIDTH * 0.42, 1.35, 0);
+                leftPost.castShadow = true;
+                group.add(leftPost);
+
+                const rightPost = new THREE.Mesh(postGeo, materials.stoneDark);
+                rightPost.position.set(CONFIG.LANE_WIDTH * 0.42, 1.35, 0);
+                rightPost.castShadow = true;
+                group.add(rightPost);
+
+                // Low-hanging stone lintel with warning spikes
+                const beamGeo = new THREE.BoxGeometry(CONFIG.LANE_WIDTH * 0.96, 1.45, 0.75);
+                const beam = new THREE.Mesh(beamGeo, materials.stoneTrim);
+                beam.position.set(0, 1.92, 0);
+                beam.castShadow = true;
+                group.add(beam);
+
+                // Hanging vine/moss detail
+                const vineGeo = new THREE.BoxGeometry(CONFIG.LANE_WIDTH * 0.85, 0.2, 0.8);
+                const vine = new THREE.Mesh(vineGeo, materials.stoneMoss);
+                vine.position.set(0, 2.65, 0);
+                group.add(vine);
+
+                // Clearance below beam is 1.18 units (Player standing = 1.75, sliding = 0.75)
+                hitbox.minY = 1.15;
+                hitbox.maxY = 2.8;
+                hitbox.halfDepth = 0.48;
+            } else if (type === 'WALL') {
+                // Solid Ancient Idol Block (Cannot jump or slide, must dodge laterally!)
+                const blockGeo = new THREE.BoxGeometry(CONFIG.LANE_WIDTH * 0.86, 2.9, 1.1);
+                const block = new THREE.Mesh(blockGeo, materials.stoneDark);
+                block.position.y = 1.45;
+                block.castShadow = true;
+                block.receiveShadow = true;
+                group.add(block);
+
+                // Carved gold/amber eyes on the idol block
+                const eyeGeo = new THREE.BoxGeometry(0.35, 0.25, 0.1);
+                const leftEye = new THREE.Mesh(eyeGeo, materials.fireFlame);
+                leftEye.position.set(-0.45, 1.9, 0.56);
+                group.add(leftEye);
+
+                const rightEye = new THREE.Mesh(eyeGeo, materials.fireFlame);
+                rightEye.position.set(0.45, 1.9, 0.56);
+                group.add(rightEye);
+
+                hitbox.minY = 0;
+                hitbox.maxY = 2.9;
+                hitbox.halfDepth = 0.6;
+            }
+
+            scene.add(group);
+            obstacles.push({ mesh: group, hitbox });
+        }
+
+        // Spawn a row/arc of spinning Gold Coins
+        function spawnCoinArc(laneIndex, startZ, count = 4, elevated = false) {
+            const xPos = CONFIG.LANES[laneIndex];
+            const coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.14, 16);
+            coinGeo.rotateX(Math.PI / 2);
+
+            for (let i = 0; i < count; i++) {
+                const coinMesh = new THREE.Mesh(coinGeo, materials.goldCoin);
+                coinMesh.castShadow = true;
+
+                // If elevated (e.g., over a log), form a parabolic jump arc
+                let yPos = 0.85;
+                if (elevated) {
+                    const norm = (i / Math.max(1, count - 1)) * 2 - 1; // -1 to 1
+                    yPos = 1.1 + (1 - norm * norm) * 1.45;
+                }
+
+                coinMesh.position.set(xPos, yPos, startZ - i * 2.2);
+                scene.add(coinMesh);
+                coins.push({
+                    mesh: coinMesh,
+                    lane: laneIndex,
+                    collected: false
+                });
+            }
+        }
+
+        // Spawn particle burst on coin collect or crash
+        function spawnBurst(x, y, z, colorHex, count = 10) {
+            const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            for (let i = 0; i < count; i++) {
+                const p = new THREE.Mesh(geo, mat);
+                p.position.set(x, y, z);
+                scene.add(p);
+                particles.push({
+                    mesh: p,
+                    vx: (Math.random() - 0.5) * 9,
+                    vy: Math.random() * 7 + 2,
+                    vz: (Math.random() - 0.5) * 9,
+                    life: 0.45 + Math.random() * 0.25
+                });
+            }
+        }
+
+        // Procedural Row Spawner (Guarantees every row is fair and passable)
+        let nextSpawnZ = -28;
+        function generateObstaclesUpTo(targetZ) {
+            while (nextSpawnZ > targetZ) {
+                // Pick 1 or 2 lanes to place obstacles; leave at least 1 clear or jumpable/slideable path
+                const laneIndices = [0, 1, 2];
+                // Shuffle lanes
+                for (let i = laneIndices.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [laneIndices[i], laneIndices[j]] = [laneIndices[j], laneIndices[i]];
+                }
+
+                const types = ['LOG', 'FIRE', 'ARCH', 'WALL'];
+                const primaryLane = laneIndices[0];
+                const primaryType = types[Math.floor(Math.random() * types.length)];
+                spawnObstacle(primaryLane, nextSpawnZ, primaryType);
+
+                // 55% chance to add a second obstacle in another lane (never blocking all 3 with WALLs)
+                if (Math.random() < 0.55) {
+                    const secondaryLane = laneIndices[1];
+                    const secondaryTypes = ['LOG', 'FIRE', 'ARCH'];
+                    const secondaryType = secondaryTypes[Math.floor(Math.random() * secondaryTypes.length)];
+                    spawnObstacle(secondaryLane, nextSpawnZ, secondaryType);
+                }
+
+                // Spawn coins either on the open lane or arcing over a LOG/FIRE obstacle
+                if (primaryType === 'LOG' || primaryType === 'FIRE') {
+                    spawnCoinArc(primaryLane, nextSpawnZ + 2.2, 3, true);
+                } else {
+                    const freeLane = laneIndices[2];
+                    spawnCoinArc(freeLane, nextSpawnZ + 2.0, 4, false);
+                }
+
+                // Spacing scales slightly with speed so reaction windows remain fair
+                const spacing = 19 + Math.min(10, (STATE.speed - CONFIG.BASE_SPEED) * 0.28);
+                nextSpawnZ -= spacing;
+            }
+        }
+
+        // Initialize initial walkway tiles
+        function initTrack() {
+            trackTiles.forEach(t => scene.remove(t));
+            trackTiles.length = 0;
+            for (let i = 0; i < CONFIG.VISIBLE_TILES; i++) {
+                const z = 16 - i * CONFIG.TILE_LENGTH;
+                trackTiles.push(createTrackTile(z));
+            }
+        }
+        initTrack();
+
+        // ============================================================================
+        // 6. PLAYER CONTROLS (KEYBOARD & TOUCH SWIPES)
+        // ============================================================================
+        function moveLeft() {
+            if (STATE.mode !== 'PLAYING') return;
+            if (STATE.currentLane > 0) {
+                STATE.currentLane--;
+                STATE.targetX = CONFIG.LANES[STATE.currentLane];
+                sound.playLaneSwitch();
+            }
+        }
+
+        function moveRight() {
+            if (STATE.mode !== 'PLAYING') return;
+            if (STATE.currentLane < 2) {
+                STATE.currentLane++;
+                STATE.targetX = CONFIG.LANES[STATE.currentLane];
+                sound.playLaneSwitch();
+            }
+        }
+
+        function triggerJump() {
+            if (STATE.mode !== 'PLAYING') return;
+            if (!STATE.isJumping) {
+                // Cancel slide immediately if jumping
+                STATE.isSliding = false;
+                STATE.slideTimer = 0;
+                STATE.isJumping = true;
+                STATE.velocityY = CONFIG.JUMP_VELOCITY;
+                sound.playJump();
+            }
+        }
+
+        function triggerSlide() {
+            if (STATE.mode !== 'PLAYING') return;
+            // Fast-drop if currently airborne, then slide
+            if (STATE.isJumping) {
+                STATE.velocityY = -36;
+            }
+            if (!STATE.isSliding) {
+                sound.playSlide();
+            }
+            STATE.isSliding = true;
+            STATE.slideTimer = CONFIG.SLIDE_DURATION;
+        }
+
+        // Keyboard Listeners
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            if (STATE.mode === 'START' && (e.code === 'Space' || e.code === 'Enter')) {
+                startGame();
+                return;
+            }
+            if (STATE.mode === 'GAMEOVER' && (e.code === 'Space' || e.code === 'Enter')) {
+                startGame();
+                return;
+            }
+
+            switch (e.code) {
+                case 'ArrowLeft':
+                case 'KeyA':
+                    moveLeft();
+                    break;
+                case 'ArrowRight':
+                case 'KeyD':
+                    moveRight();
+                    break;
+                case 'ArrowUp':
+                case 'KeyW':
+                case 'Space':
+                    triggerJump();
+                    break;
+                case 'ArrowDown':
+                case 'KeyS':
+                    triggerSlide();
+                    break;
+            }
+        });
+
+        // Touch / Swipe Listeners
+        let touchStartX = 0;
+        let touchStartY = 0;
+        const SWIPE_THRESHOLD = 28;
+
+        window.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchend', (e) => {
+            if (STATE.mode !== 'PLAYING' || e.changedTouches.length === 0) return;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+
+            if (Math.abs(dx) < SWIPE_THRESHOLD && Math.abs(dy) < SWIPE_THRESHOLD) return;
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (dx < 0) moveLeft();
+                else moveRight();
+            } else {
+                if (dy < 0) triggerJump();
+                else triggerSlide();
+            }
+        }, { passive: true });
+
+        // ============================================================================
+        // 7. UI & GAME LIFECYCLE MANAGEMENT
+        // ============================================================================
+        const ui = {
+            hud: document.getElementById('hud'),
+            scoreDisplay: document.getElementById('score-display'),
+            hudBestDisplay: document.getElementById('hud-best-display'),
+            coinsDisplay: document.getElementById('coins-display'),
+            startScreen: document.getElementById('start-screen'),
+            startHighScore: document.getElementById('start-high-score'),
+            gameoverScreen: document.getElementById('gameover-screen'),
+            finalScore: document.getElementById('final-score'),
+            finalCoins: document.getElementById('final-coins'),
+            finalBest: document.getElementById('final-best'),
+            newRecordBadge: document.getElementById('new-record-badge'),
+            crashReason: document.getElementById('crash-reason'),
+            toastBanner: document.getElementById('toast-banner'),
+            soundToggleBtn: document.getElementById('sound-toggle-btn'),
+            iconSoundOn: document.getElementById('icon-sound-on'),
+            iconSoundOff: document.getElementById('icon-sound-off')
+        };
+
+        // Initialize stored high score on UI
+        ui.startHighScore.textContent = STATE.highScore.toLocaleString();
+        ui.hudBestDisplay.textContent = STATE.highScore.toLocaleString();
+
+        function showToast(text) {
+            ui.toastBanner.firstElementChild.textContent = text;
+            ui.toastBanner.style.opacity = '1';
+            clearTimeout(ui.toastTimeout);
+            ui.toastTimeout = setTimeout(() => {
+                ui.toastBanner.style.opacity = '0';
+            }, 1800);
+        }
+
+        function clearEntities() {
+            obstacles.forEach(o => scene.remove(o.mesh));
+            obstacles.length = 0;
+
+            coins.forEach(c => scene.remove(c.mesh));
+            coins.length = 0;
+
+            particles.forEach(p => scene.remove(p.mesh));
+            particles.length = 0;
+        }
+
+        function startGame() {
+            sound.init();
+            clearEntities();
+            initTrack();
+
+            // Reset State
+            STATE.mode = 'PLAYING';
+            STATE.score = 0;
+            STATE.coins = 0;
+            STATE.speed = CONFIG.BASE_SPEED;
+            STATE.distance = 0;
+            STATE.lastMilestone = 0;
+            STATE.currentLane = 1;
+            STATE.targetX = 0;
+            STATE.playerY = 0;
+            STATE.velocityY = 0;
+            STATE.isJumping = false;
+            STATE.isSliding = false;
+            STATE.slideTimer = 0;
+            STATE.screenShake = 0;
+
+            // Reset Player Mesh
+            playerGroup.position.set(0, 0, 0);
+            playerGroup.rotation.set(0, 0, 0);
+            playerGroup.scale.set(1, 1, 1);
+
+            // Spawn initial wave of obstacles
+            nextSpawnZ = -34;
+            generateObstaclesUpTo(-160);
+
+            // Update UI Visibility
+            ui.startScreen.classList.add('hidden');
+            ui.gameoverScreen.classList.add('hidden');
+            ui.hud.classList.remove('hidden');
+            ui.scoreDisplay.textContent = '0';
+            ui.coinsDisplay.textContent = '0';
+            ui.hudBestDisplay.textContent = STATE.highScore.toLocaleString();
+        }
+
+        function endGame(obstacleType) {
+            if (STATE.mode === 'GAMEOVER') return;
+            STATE.mode = 'GAMEOVER';
+            STATE.screenShake = 0.45;
+            sound.playCrash();
+
+            // Crash visual burst
+            spawnBurst(playerGroup.position.x, playerGroup.position.y + 1, 0, 0xef4444, 18);
+
+            const finalScoreInt = Math.floor(STATE.score);
+            const isNewRecord = finalScoreInt > STATE.highScore;
+            if (isNewRecord) {
+                STATE.highScore = finalScoreInt;
+                localStorage.setItem('templeDashHighScore', STATE.highScore.toString());
+            }
+
+            // Contextual crash message
+            const reasons = {
+                LOG: 'Tripped over a Fallen Log!',
+                FIRE: 'Scorched by a Temple Fire Trap!',
+                ARCH: 'Hit a Low Stone Archway!',
+                WALL: 'Smashed into an Ancient Idol!'
+            };
+            ui.crashReason.textContent = reasons[obstacleType] || 'Trapped in the Ruins!';
+
+            ui.finalScore.textContent = finalScoreInt.toLocaleString();
+            ui.finalCoins.textContent = STATE.coins.toLocaleString();
+            ui.finalBest.textContent = STATE.highScore.toLocaleString();
+            ui.startHighScore.textContent = STATE.highScore.toLocaleString();
+
+            if (isNewRecord && finalScoreInt > 0) {
+                ui.newRecordBadge.classList.remove('hidden');
+            } else {
+                ui.newRecordBadge.classList.add('hidden');
+            }
+
+            setTimeout(() => {
+                ui.hud.classList.add('hidden');
+                ui.gameoverScreen.classList.remove('hidden');
+            }, 420);
+        }
+
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+
+        ui.soundToggleBtn.addEventListener('click', () => {
+            sound.init();
+            const isMuted = sound.toggleMute();
+            ui.iconSoundOn.classList.toggle('hidden', isMuted);
+            ui.iconSoundOff.classList.toggle('hidden', !isMuted);
+        });
+
+        // ============================================================================
+        // 8. MAIN SIMULATION & RENDER LOOP
+        // ============================================================================
+        const clock = new THREE.Clock();
+
+        function updatePlayer(dt) {
+            // Smooth horizontal lane interpolation
+            const prevX = playerGroup.position.x;
+            playerGroup.position.x += (STATE.targetX - playerGroup.position.x) * Math.min(1, dt * 16);
+            const lateralVel = (playerGroup.position.x - prevX) / Math.max(dt, 0.001);
+
+            // Slight banking tilt when switching lanes
+            playerGroup.rotation.z = -lateralVel * 0.022;
+
+            // Vertical Jump Physics
+            if (STATE.isJumping) {
+                STATE.playerY += STATE.velocityY * dt;
+                STATE.velocityY += CONFIG.GRAVITY * dt;
+
+                if (STATE.playerY <= 0) {
+                    STATE.playerY = 0;
+                    STATE.velocityY = 0;
+                    STATE.isJumping = false;
+                }
+            }
+            playerGroup.position.y = STATE.playerY;
+
+            // Slide Timer & Pose
+            if (STATE.isSliding) {
+                STATE.slideTimer -= dt;
+                if (STATE.slideTimer <= 0) {
+                    STATE.isSliding = false;
+                }
+            }
+
+            // Animate Explorer Limbs & Slide Posture
+            if (STATE.isSliding) {
+                // Lean back and crouch low
+                playerGroup.scale.y += (0.48 - playerGroup.scale.y) * Math.min(1, dt * 20);
+                playerParts.torso.rotation.x = 0.65;
+                playerParts.leftLeg.rotation.x = -1.1;
+                playerParts.rightLeg.rotation.x = -0.8;
+            } else {
+                playerGroup.scale.y += (1.0 - playerGroup.scale.y) * Math.min(1, dt * 20);
+                playerParts.torso.rotation.x = -0.12; // Forward athletic lean
+
+                if (STATE.isJumping) {
+                    // Mid-air leap pose
+                    playerParts.leftLeg.rotation.x = 0.65;
+                    playerParts.rightLeg.rotation.x = -0.55;
+                    playerParts.leftArm.rotation.x = -0.9;
+                    playerParts.rightArm.rotation.x = 0.5;
+                } else {
+                    // Sprinting limb cycle synced to speed
+                    STATE.runCycle += dt * (STATE.speed * 0.68);
+                    const swing = Math.sin(STATE.runCycle) * 0.85;
+                    playerParts.leftLeg.rotation.x = swing;
+                    playerParts.rightLeg.rotation.x = -swing;
+                    playerParts.leftArm.rotation.x = -swing * 0.85;
+                    playerParts.rightArm.rotation.x = swing * 0.85;
+                    // Subtle vertical head bob
+                    playerParts.torso.position.y = 1.05 + Math.abs(Math.cos(STATE.runCycle)) * 0.08;
+                }
+            }
+        }
+
+        function updateWorld(dt) {
+            const dz = STATE.speed * dt;
+
+            // 1. Scroll & Recycle Temple Track Tiles
+            for (let tile of trackTiles) {
+                tile.position.z += dz;
+                if (tile.position.z > CONFIG.TILE_LENGTH + 8) {
+                    tile.position.z -= CONFIG.VISIBLE_TILES * CONFIG.TILE_LENGTH;
+                }
+            }
+
+            // 2. Advance Obstacle Generation Frontier
+            nextSpawnZ += dz;
+            generateObstaclesUpTo(-165);
+
+            // Player bounding box in world coordinates
+            const playerMinY = STATE.playerY;
+            const playerMaxY = STATE.playerY + (STATE.isSliding ? CONFIG.PLAYER_SLIDE_HEIGHT : CONFIG.PLAYER_STAND_HEIGHT);
+            const playerX = playerGroup.position.x;
+
+            // 3. Move & Check Obstacles
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                obs.mesh.position.z += dz;
+                const oz = obs.mesh.position.z;
+
+                // Collision check near Z = 0
+                if (Math.abs(oz) < obs.hitbox.halfDepth + 0.35) {
+                    const obsX = CONFIG.LANES[obs.hitbox.lane];
+                    const horizontalOverlap = Math.abs(playerX - obsX) < 0.82;
+                    const verticalOverlap = playerMaxY > obs.hitbox.minY + 0.12 && playerMinY < obs.hitbox.maxY - 0.12;
+
+                    if (horizontalOverlap && verticalOverlap) {
+                        endGame(obs.hitbox.type);
+                        return;
+                    }
+                }
+
+                // Cleanup passed obstacles
+                if (oz > 16) {
+                    scene.remove(obs.mesh);
+                    obstacles.splice(i, 1);
+                }
+            }
+
+            // 4. Move, Spin & Collect Coins
+            for (let i = coins.length - 1; i >= 0; i--) {
+                const c = coins[i];
+                c.mesh.position.z += dz;
+                c.mesh.rotation.y += dt * 3.8;
+
+                const cz = c.mesh.position.z;
+                const cx = c.mesh.position.x;
+                const cy = c.mesh.position.y;
+
+                // Check collection proximity
+                if (!c.collected && Math.abs(cz) < 1.15 && Math.abs(playerX - cx) < 1.05 && Math.abs((playerMinY + 0.85) - cy) < 1.35) {
+                    c.collected = true;
+                    STATE.coins += 1;
+                    STATE.score += 50;
+                    sound.playCoin();
+                    spawnBurst(cx, cy, cz, 0xfacc15, 7);
+                    ui.coinsDisplay.textContent = STATE.coins.toLocaleString();
+                    scene.remove(c.mesh);
+                    coins.splice(i, 1);
+                    continue;
+                }
+
+                if (cz > 16) {
+                    scene.remove(c.mesh);
+                    coins.splice(i, 1);
+                }
+            }
+
+            // 5. Update Score & Progressive Difficulty
+            STATE.distance += dz;
+            STATE.score += dz * 1.4;
+            STATE.speed = Math.min(CONFIG.MAX_SPEED, STATE.speed + CONFIG.SPEED_INCREMENT * dt);
+
+            const currentScoreInt = Math.floor(STATE.score);
+            ui.scoreDisplay.textContent = currentScoreInt.toLocaleString();
+
+            if (currentScoreInt > STATE.highScore) {
+                ui.hudBestDisplay.textContent = currentScoreInt.toLocaleString();
+            }
+
+            // Milestone Speed Toast every 1,000 points
+            const milestone = Math.floor(currentScoreInt / 1000);
+            if (milestone > STATE.lastMilestone && STATE.speed < CONFIG.MAX_SPEED) {
+                STATE.lastMilestone = milestone;
+                showToast(`Milestone ${milestone * 1000}m — Faster!`);
+            }
+        }
+
+        function updateParticles(dt) {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                p.mesh.position.x += p.vx * dt;
+                p.mesh.position.y += p.vy * dt;
+                p.mesh.position.z += p.vz * dt;
+                p.vy -= 18 * dt;
+                p.mesh.scale.setScalar(Math.max(0.01, p.life * 1.8));
+
+                if (p.life <= 0) {
+                    scene.remove(p.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+
+            if (STATE.mode === 'PLAYING') {
+                updatePlayer(dt);
+                updateWorld(dt);
+            } else if (STATE.mode === 'START') {
+                // Idle atmospheric camera sway on start screen
+                const t = performance.now() * 0.001;
+                camera.position.x = Math.sin(t * 0.6) * 1.4;
+                camera.position.y = 5.4 + Math.cos(t * 0.8) * 0.25;
+                camera.lookAt(0, 1.5, -10);
+            }
+
+            // Dynamic Camera Tracking & Screen Shake
+            if (STATE.mode === 'PLAYING' || STATE.mode === 'GAMEOVER') {
+                const targetCamX = playerGroup.position.x * 0.48;
+                const targetCamY = 5.2 + playerGroup.position.y * 0.35;
+                camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 8);
+                camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 8);
+
+                if (STATE.screenShake > 0) {
+                    STATE.screenShake -= dt;
+                    camera.position.x += (Math.random() - 0.5) * STATE.screenShake * 1.4;
+                    camera.position.y += (Math.random() - 0.5) * STATE.screenShake * 1.4;
+                }
+                camera.lookAt(playerGroup.position.x * 0.25, 1.5, -10);
+            }
+
+            updateParticles(dt);
+            renderer.render(scene, camera);
+        }
+
+        // Responsive Window Resize Handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start Render Loop on Window Load
+        window.onload = function () {
+            animate();
+        };
+    </script>
+</body>
+</html>

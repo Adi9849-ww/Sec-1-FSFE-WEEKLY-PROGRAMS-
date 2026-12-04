@@ -1,0 +1,1123 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OUTPOST 13: BLOOD IN THE DARK</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Special+Elite&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #020204;
+            color: #f3f4f6;
+            overflow: hidden;
+            user-select: none;
+        }
+        .font-horror { font-family: 'Creepster', cursive; }
+        .font-retro { font-family: 'Special Elite', monospace; }
+        
+        /* Dynamic Injury Vignette Overlay */
+        @keyframes pulse-vignette {
+            0% { box-shadow: inset 0 0 60px rgba(220, 38, 38, 0.4), inset 0 0 150px rgba(153, 27, 27, 0.7); }
+            50% { box-shadow: inset 0 0 120px rgba(239, 68, 68, 0.85), inset 0 0 280px rgba(185, 28, 28, 0.95); }
+            100% { box-shadow: inset 0 0 60px rgba(220, 38, 38, 0.4), inset 0 0 150px rgba(153, 27, 27, 0.7); }
+        }
+        .low-health-vignette {
+            animation: pulse-vignette 0.8s infinite ease-in-out;
+            pointer-events: none;
+        }
+        .static-vignette {
+            box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.95), inset 0 0 250px rgba(0, 0, 0, 0.98);
+            pointer-events: none;
+        }
+        .scanlines {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0, 0, 0, 0.4) 50%,
+                rgba(0, 0, 0, 0.4)
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+        /* Custom screen shake helper class */
+        .shake {
+            animation: shake 0.2s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col items-center justify-center relative">
+
+    <!-- Game Canvas & Container -->
+    <div id="game-container" class="relative w-full h-full flex items-center justify-center bg-black overflow-hidden">
+        <canvas id="gameCanvas" class="absolute inset-0 cursor-crosshair"></canvas>
+        
+        <!-- CRT Scanline & Dark Vignette overlays -->
+        <div id="vignette-overlay" class="absolute inset-0 static-vignette transition-all duration-300 z-10"></div>
+        <div class="absolute inset-0 scanlines z-25 opacity-30"></div>
+
+        <!-- HUD Overlay -->
+        <div id="hud" class="absolute top-0 left-0 w-full p-6 flex justify-between items-start z-20 pointer-events-none hidden">
+            <!-- Health & Stamina -->
+            <div class="flex flex-col gap-2 bg-neutral-950/80 border border-neutral-800 p-4 rounded-xl backdrop-blur-md shadow-2xl">
+                <div class="flex items-center justify-between gap-4">
+                    <span class="text-red-600 font-bold tracking-widest text-xs uppercase font-retro">Vital Status</span>
+                    <span id="health-text" class="text-red-500 font-mono font-bold text-lg">100 HP</span>
+                </div>
+                <div class="w-52 h-3 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
+                    <div id="health-bar" class="h-full bg-gradient-to-r from-red-800 to-red-500 transition-all duration-150" style="width: 100%;"></div>
+                </div>
+
+                <div class="flex items-center justify-between gap-4 mt-1">
+                    <span class="text-amber-500 text-xs font-retro uppercase">Stamina</span>
+                    <span id="stamina-text" class="text-amber-500 font-mono text-xs">100%</span>
+                </div>
+                <div class="w-52 h-2 bg-neutral-900 rounded-full overflow-hidden border border-neutral-800">
+                    <div id="stamina-bar" class="h-full bg-amber-500 transition-all duration-75" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <!-- Wave & Sector Info -->
+            <div class="flex flex-col items-center bg-neutral-950/80 border border-neutral-800 px-6 py-3 rounded-xl backdrop-blur-md shadow-2xl text-center">
+                <span class="text-xs text-neutral-400 font-retro tracking-widest uppercase">SECTOR INVASION</span>
+                <span id="wave-text" class="text-3xl font-horror tracking-wider text-red-600 drop-shadow-md">NIGHT 1</span>
+                <span id="kills-text" class="text-xs text-neutral-400 font-mono mt-1">Abominations Purged: 0</span>
+            </div>
+
+            <!-- Weapon & Ammunition -->
+            <div class="flex flex-col items-end gap-2 bg-neutral-950/80 border border-neutral-800 p-4 rounded-xl backdrop-blur-md shadow-2xl">
+                <div class="flex items-center gap-2">
+                    <span id="weapon-name" class="text-neutral-200 font-bold font-retro tracking-wider text-sm">PUMP SHOTGUN</span>
+                    <span class="text-xs text-neutral-500 font-mono">[1 / 2 / 3]</span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                    <span id="ammo-text" class="text-4xl font-mono font-black text-amber-400">8</span>
+                    <span id="max-ammo-text" class="text-neutral-500 font-mono text-lg">/ 32</span>
+                </div>
+                <div id="reload-prompt" class="text-xs text-red-500 font-bold animate-pulse hidden font-retro">RELOADING [R]</div>
+            </div>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="absolute inset-0 bg-neutral-950/95 z-30 flex flex-col items-center justify-center p-6 text-center backdrop-blur-xl">
+            <div class="max-w-xl flex flex-col items-center animate-fade-in">
+                <div class="inline-block p-4 mb-4 rounded-full bg-red-950/40 border border-red-900/60 shadow-2xl shadow-red-950">
+                    <svg class="w-16 h-16 text-red-600 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                </div>
+                <h1 class="text-6xl md:text-8xl font-black font-horror tracking-widest text-transparent bg-clip-text bg-gradient-to-b from-red-500 via-red-700 to-red-950 mb-2 drop-shadow-2xl">OUTPOST 13</h1>
+                <p class="text-red-600/80 font-retro text-lg tracking-widest mb-6">BLOOD IN THE DARKNESS</p>
+                
+                <div class="bg-neutral-900/90 border border-neutral-800 p-6 rounded-2xl mb-8 text-left w-full max-w-md shadow-2xl">
+                    <h3 class="text-xs font-bold text-red-500 uppercase tracking-widest mb-3 font-retro">Operative Directives</h3>
+                    <ul class="text-xs text-neutral-300 space-y-2 font-mono">
+                        <li class="flex items-center gap-2"><span class="text-red-500 font-bold">▶</span> <b class="text-white">WASD:</b> Tactical Movement</li>
+                        <li class="flex items-center gap-2"><span class="text-red-500 font-bold">▶</span> <b class="text-white">Mouse Aim & Left Click:</b> Fire Weapon</li>
+                        <li class="flex items-center gap-2"><span class="text-red-500 font-bold">▶</span> <b class="text-white">SHIFT:</b> Sprint (Depletes Stamina)</li>
+                        <li class="flex items-center gap-2"><span class="text-red-500 font-bold">▶</span> <b class="text-white">1, 2, 3 Keys:</b> Swap Weapons (Machete, Pistol, Shotgun)</li>
+                        <li class="flex items-center gap-2"><span class="text-red-500 font-bold">▶</span> <b class="text-white">R Key:</b> Tactical Reload</li>
+                    </ul>
+                </div>
+
+                <button id="start-btn" class="px-10 py-5 bg-gradient-to-r from-red-800 to-red-950 hover:from-red-700 hover:to-red-900 text-white font-retro font-bold tracking-widest text-lg rounded-xl shadow-2xl shadow-red-950 transition-all duration-300 transform hover:scale-105 active:scale-95 border border-red-600/50 flex items-center gap-3 cursor-pointer">
+                    DEPLOY OPERATIVE
+                    <svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="gameover-screen" class="absolute inset-0 bg-neutral-950/95 z-30 flex flex-col items-center justify-center p-6 text-center backdrop-blur-xl hidden">
+            <div class="max-w-md flex flex-col items-center">
+                <span class="text-red-600 font-retro text-sm tracking-widest uppercase mb-2">Subject Terminated</span>
+                <h1 class="text-7xl font-black font-horror tracking-wider text-red-600 mb-4 drop-shadow-2xl">YOU DIED</h1>
+                <p id="final-stats" class="text-neutral-400 font-mono text-sm mb-8 bg-neutral-900 p-4 rounded-xl border border-neutral-800 w-full">Survived 0 Nights | 0 Abominations Purged</p>
+                
+                <button id="restart-btn" class="px-8 py-4 bg-gradient-to-r from-red-800 to-red-950 hover:from-red-700 hover:to-red-900 text-white font-retro font-bold tracking-widest text-lg rounded-xl shadow-2xl shadow-red-950 transition-all duration-300 transform hover:scale-105 active:scale-95 border border-red-600/50">
+                    REDEPLOY TO SECTOR
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Web Audio API Procedural Sound Engine ---
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.lastHeartbeat = 0;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioContext();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            // Procedural Gunshots (Pistol/Shotgun)
+            playGunshot(isShotgun = false) {
+                if (!this.ctx) return;
+                try {
+                    const dur = isShotgun ? 0.45 : 0.25;
+                    const bufferSize = this.ctx.sampleRate * dur;
+                    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.15));
+                    }
+
+                    const noise = this.ctx.createBufferSource();
+                    noise.buffer = buffer;
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(isShotgun ? 1200 : 2200, this.ctx.currentTime);
+                    filter.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + dur);
+
+                    const gain = this.ctx.createGain();
+                    gain.gain.setValueAtTime(isShotgun ? 1.0 : 0.7, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + dur);
+
+                    noise.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    noise.start();
+                } catch (e) {}
+            }
+
+            // Melee Slash Sound
+            playSlash() {
+                if (!this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(600, this.ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.15);
+
+                    gain.gain.setValueAtTime(0.4, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.15);
+                } catch (e) {}
+            }
+
+            // Wet Blood Splatter Effect
+            playSplatter() {
+                if (!this.ctx) return;
+                try {
+                    const dur = 0.2;
+                    const bufferSize = this.ctx.sampleRate * dur;
+                    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = (Math.random() * 2 - 1) * 0.5;
+                    }
+
+                    const noise = this.ctx.createBufferSource();
+                    noise.buffer = buffer;
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.setValueAtTime(400, this.ctx.currentTime);
+                    filter.Q.setValueAtTime(3, this.ctx.currentTime);
+
+                    const gain = this.ctx.createGain();
+                    gain.gain.setValueAtTime(0.6, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + dur);
+
+                    noise.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    noise.start();
+                } catch (e) {}
+            }
+
+            // Monster Screech / Growl
+            playMonsterGrowl() {
+                if (!this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150 + Math.random() * 100, this.ctx.currentTime);
+                    osc.frequency.linearRampToValueAtTime(80, this.ctx.currentTime + 0.4);
+
+                    gain.gain.setValueAtTime(0.4, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.4);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.4);
+                } catch (e) {}
+            }
+
+            // Dynamic Heartbeat Sound
+            playHeartbeat(rateMs) {
+                if (!this.ctx) return;
+                const now = Date.now();
+                if (now - this.lastHeartbeat > rateMs) {
+                    this.lastHeartbeat = now;
+                    try {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(75, this.ctx.currentTime);
+                        osc.frequency.exponentialRampToValueAtTime(35, this.ctx.currentTime + 0.12);
+
+                        gain.gain.setValueAtTime(0.6, this.ctx.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.15);
+
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start();
+                        osc.stop(this.ctx.currentTime + 0.15);
+                    } catch (e) {}
+                }
+            }
+
+            // Reload Weapon Sound
+            playReload() {
+                if (!this.ctx) return;
+                try {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(400, this.ctx.currentTime);
+                    osc.frequency.setValueAtTime(800, this.ctx.currentTime + 0.1);
+
+                    gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.25);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + 0.25);
+                } catch (e) {}
+            }
+        }
+
+        const audio = new SoundEngine();
+
+        // --- Game Logic & Setup ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gameContainer = document.getElementById('game-container');
+
+        let gameState = 'START'; // START, PLAYING, GAMEOVER
+        let wave = 1;
+        let kills = 0;
+        let lastTime = 0;
+
+        // Input Handling
+        const keys = {};
+        const mouse = { x: 0, y: 0, worldX: 0, worldY: 0, down: false };
+
+        // World Parameters
+        const WORLD_WIDTH = 2800;
+        const WORLD_HEIGHT = 2000;
+        const camera = { x: 0, y: 0, width: 0, height: 0 };
+
+        // Weapons Configurations
+        const WEAPONS = {
+            MELEE: { name: 'MACHETE', ammo: Infinity, maxAmmo: Infinity, reserve: Infinity, type: 'melee', cooldown: 350 },
+            PISTOL: { name: '9MM PISTOL', ammo: 12, maxAmmo: 12, reserve: 48, type: 'ranged', damage: 35, cooldown: 250, reloadTime: 1200 },
+            SHOTGUN: { name: 'PUMP SHOTGUN', ammo: 8, maxAmmo: 8, reserve: 32, type: 'shotgun', damage: 22, pellets: 7, cooldown: 750, reloadTime: 1800 }
+        };
+
+        // Player
+        const player = {
+            x: WORLD_WIDTH / 2,
+            y: WORLD_HEIGHT / 2,
+            radius: 18,
+            speed: 3.2,
+            sprintSpeed: 5.6,
+            angle: 0,
+            health: 100,
+            maxHealth: 100,
+            stamina: 100,
+            maxStamina: 100,
+            currentWeaponKey: 'SHOTGUN',
+            weapon: { ...WEAPONS.SHOTGUN },
+            isReloading: false,
+            lastShotTime: 0,
+            reloadStartTime: 0
+        };
+
+        let bullets = [];
+        let enemies = [];
+        let bloodSplatters = []; // Permanent blood stains on map
+        let particles = [];      // Flying blood/sparks
+        let items = [];
+
+        // Facility Layout (Walls)
+        const walls = [
+            // Boundaries
+            { x: 0, y: 0, w: WORLD_WIDTH, h: 50 },
+            { x: 0, y: WORLD_HEIGHT - 50, w: WORLD_WIDTH, h: 50 },
+            { x: 0, y: 0, w: 50, h: WORLD_HEIGHT },
+            { x: WORLD_WIDTH - 50, y: 0, w: 50, h: WORLD_HEIGHT },
+
+            // Interior Complex Rooms & Corridors
+            { x: 500, y: 50, w: 40, h: 700 },
+            { x: 500, y: 900, w: 40, h: 1050 },
+            { x: 540, y: 650, w: 600, h: 40 },
+            { x: 1300, y: 50, w: 40, h: 900 },
+            { x: 1300, y: 1100, w: 40, h: 850 },
+            { x: 1340, y: 1250, w: 700, h: 40 },
+            { x: 2100, y: 300, w: 40, h: 1400 },
+            { x: 700, y: 1400, w: 450, h: 40 }
+        ];
+
+        // High DPI & Canvas Resizing for Chrome
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            const displayWidth = window.innerWidth;
+            const displayHeight = window.innerHeight;
+
+            canvas.width = displayWidth * dpr;
+            canvas.height = displayHeight * dpr;
+            canvas.style.width = displayWidth + 'px';
+            canvas.style.height = displayHeight + 'px';
+
+            ctx.resetTransform();
+            ctx.scale(dpr, dpr);
+
+            camera.width = displayWidth;
+            camera.height = displayHeight;
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Listeners
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (gameState !== 'PLAYING') return;
+
+            if (e.code === 'KeyR') startReload();
+            if (e.code === 'Digit1') switchWeapon('MELEE');
+            if (e.code === 'Digit2') switchWeapon('PISTOL');
+            if (e.code === 'Digit3') switchWeapon('SHOTGUN');
+        });
+
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        window.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = e.clientX - rect.left;
+            mouse.y = e.clientY - rect.top;
+            mouse.worldX = mouse.x + camera.x;
+            mouse.worldY = mouse.y + camera.y;
+        });
+
+        window.addEventListener('mousedown', (e) => {
+            audio.init();
+            if (e.button === 0 && gameState === 'PLAYING') {
+                mouse.down = true;
+                handleAttack();
+            }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (e.button === 0) mouse.down = false;
+        });
+
+        document.getElementById('start-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            audio.init();
+            startGame();
+        });
+
+        document.getElementById('restart-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            audio.init();
+            startGame();
+        });
+
+        function switchWeapon(key) {
+            if (player.currentWeaponKey === key || !WEAPONS[key]) return;
+            player.currentWeaponKey = key;
+            player.weapon = { ...WEAPONS[key] };
+            player.isReloading = false;
+            document.getElementById('reload-prompt').classList.add('hidden');
+            audio.playReload();
+            updateHUD();
+        }
+
+        function startGame() {
+            gameState = 'PLAYING';
+            wave = 1;
+            kills = 0;
+            player.health = player.maxHealth;
+            player.stamina = player.maxStamina;
+            player.x = WORLD_WIDTH / 2;
+            player.y = WORLD_HEIGHT / 2;
+            player.weapon = { ...WEAPONS.SHOTGUN };
+            player.currentWeaponKey = 'SHOTGUN';
+            player.isReloading = false;
+
+            bullets = [];
+            enemies = [];
+            bloodSplatters = [];
+            particles = [];
+            items = [];
+
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('gameover-screen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+
+            spawnWave();
+            updateHUD();
+        }
+
+        function spawnWave() {
+            const count = 5 + wave * 3;
+            for (let i = 0; i < count; i++) {
+                let ex, ey;
+                // Spawn monsters off-screen or far from player
+                do {
+                    ex = Math.random() * (WORLD_WIDTH - 200) + 100;
+                    ey = Math.random() * (WORLD_HEIGHT - 200) + 100;
+                } while (Math.hypot(ex - player.x, ey - player.y) < 500);
+
+                const rand = Math.random();
+                let type = 'crawler';
+                let hp = 70;
+                let speed = 2.4;
+                let radius = 16;
+
+                if (rand > 0.75) {
+                    type = 'abomination';
+                    hp = 180;
+                    speed = 1.4;
+                    radius = 26;
+                } else if (rand > 0.45) {
+                    type = 'stalker';
+                    hp = 45;
+                    speed = 3.6;
+                    radius = 14;
+                }
+
+                enemies.push({
+                    x: ex,
+                    y: ey,
+                    radius: radius,
+                    health: hp,
+                    maxHealth: hp,
+                    speed: speed,
+                    type: type,
+                    attackCooldown: 0,
+                    screechTimer: Math.random() * 200
+                });
+            }
+        }
+
+        function startReload() {
+            const w = player.weapon;
+            if (w.type === 'melee' || player.isReloading || w.ammo >= w.maxAmmo || w.reserve <= 0) return;
+            player.isReloading = true;
+            player.reloadStartTime = Date.now();
+            audio.playReload();
+            document.getElementById('reload-prompt').classList.remove('hidden');
+        }
+
+        function handleAttack() {
+            const now = Date.now();
+            const w = player.weapon;
+
+            if (player.isReloading || now - player.lastShotTime < w.cooldown) return;
+
+            if (w.type === 'melee') {
+                player.lastShotTime = now;
+                audio.playSlash();
+
+                // Melee arc hit check
+                for (let enemy of enemies) {
+                    const dist = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+                    if (dist < player.radius + enemy.radius + 45) {
+                        const angleToEnemy = Math.atan2(enemy.y - player.y, enemy.x - player.x);
+                        let diff = Math.abs(angleToEnemy - player.angle);
+                        if (diff > Math.PI) diff = Math.PI * 2 - diff;
+
+                        if (diff < 0.8) {
+                            damageEnemy(enemy, 55);
+                        }
+                    }
+                }
+                return;
+            }
+
+            if (w.ammo <= 0) {
+                startReload();
+                return;
+            }
+
+            w.ammo--;
+            player.lastShotTime = now;
+            updateHUD();
+
+            if (w.type === 'shotgun') {
+                audio.playGunshot(true);
+                // Shotgun Spread
+                for (let i = 0; i < w.pellets; i++) {
+                    const spread = (Math.random() - 0.5) * 0.35;
+                    const angle = player.angle + spread;
+                    bullets.push({
+                        x: player.x + Math.cos(player.angle) * 20,
+                        y: player.y + Math.sin(player.angle) * 20,
+                        vx: Math.cos(angle) * 17,
+                        vy: Math.sin(angle) * 17,
+                        damage: w.damage,
+                        life: 35
+                    });
+                }
+            } else { // Pistol
+                audio.playGunshot(false);
+                bullets.push({
+                    x: player.x + Math.cos(player.angle) * 20,
+                    y: player.y + Math.sin(player.angle) * 20,
+                    vx: Math.cos(player.angle) * 20,
+                    vy: Math.sin(player.angle) * 20,
+                    damage: w.damage,
+                    life: 50
+                });
+            }
+
+            // Screen shake FX on gunshot
+            triggerScreenShake();
+        }
+
+        function damageEnemy(enemy, amount) {
+            enemy.health -= amount;
+            audio.playSplatter();
+
+            // Spawn Blood Splatter & Particles
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x: enemy.x,
+                    y: enemy.y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    radius: Math.random() * 4 + 2,
+                    color: '#991b1b',
+                    life: 30
+                });
+            }
+
+            // Splatter on ground
+            bloodSplatters.push({
+                x: enemy.x + (Math.random() - 0.5) * 15,
+                y: enemy.y + (Math.random() - 0.5) * 15,
+                radius: Math.random() * 12 + 6
+            });
+
+            if (enemy.health <= 0) {
+                // Large gore burst
+                bloodSplatters.push({
+                    x: enemy.x,
+                    y: enemy.y,
+                    radius: Math.random() * 25 + 20
+                });
+
+                kills++;
+                const idx = enemies.indexOf(enemy);
+                if (idx !== -1) enemies.splice(idx, 1);
+
+                // Pickup Drops
+                if (Math.random() < 0.4) {
+                    items.push({
+                        x: enemy.x,
+                        y: enemy.y,
+                        type: Math.random() > 0.5 ? 'ammo' : 'medkit',
+                        radius: 12
+                    });
+                }
+                updateHUD();
+            }
+        }
+
+        function triggerScreenShake() {
+            gameContainer.classList.add('shake');
+            setTimeout(() => gameContainer.classList.remove('shake'), 200);
+        }
+
+        function checkRectCollision(x, y, radius, rect) {
+            const closestX = Math.max(rect.x, Math.min(x, rect.x + rect.w));
+            const closestY = Math.max(rect.y, Math.min(y, rect.y + rect.h));
+            const distX = x - closestX;
+            const distY = y - closestY;
+            return (distX * distX + distY * distY) < (radius * radius);
+        }
+
+        function updateHUD() {
+            document.getElementById('health-text').innerText = `${Math.max(0, player.health)} HP`;
+            document.getElementById('health-bar').style.width = `${(player.health / player.maxHealth) * 100}%`;
+            document.getElementById('stamina-text').innerText = `${Math.round((player.stamina / player.maxStamina) * 100)}%`;
+            document.getElementById('stamina-bar').style.width = `${(player.stamina / player.maxStamina) * 100}%`;
+
+            const w = player.weapon;
+            document.getElementById('weapon-name').innerText = w.name;
+            document.getElementById('ammo-text').innerText = w.ammo === Infinity ? '∞' : w.ammo;
+            document.getElementById('max-ammo-text').innerText = w.reserve === Infinity ? '' : `/ ${w.reserve}`;
+            document.getElementById('wave-text').innerText = `NIGHT ${wave}`;
+            document.getElementById('kills-text').innerText = `Abominations Purged: ${kills}`;
+        }
+
+        // --- Core Game Update ---
+        function update(dt) {
+            if (gameState !== 'PLAYING') return;
+
+            // Handle Reload Completion
+            if (player.isReloading) {
+                const w = player.weapon;
+                if (Date.now() - player.reloadStartTime >= w.reloadTime) {
+                    const needed = w.maxAmmo - w.ammo;
+                    const loaded = Math.min(needed, w.reserve);
+                    w.ammo += loaded;
+                    w.reserve -= loaded;
+                    player.isReloading = false;
+                    document.getElementById('reload-prompt').classList.add('hidden');
+                    updateHUD();
+                }
+            }
+
+            // Continuous firing for shotgun/pistol if held down
+            if (mouse.down) handleAttack();
+
+            // Movement & Stamina
+            let moveX = 0;
+            let moveY = 0;
+            if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+            if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+            if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+            if (moveX !== 0 && moveY !== 0) {
+                moveX *= 0.7071;
+                moveY *= 0.7071;
+            }
+
+            let isSprinting = false;
+            if (keys['ShiftLeft'] && player.stamina > 5 && (moveX !== 0 || moveY !== 0)) {
+                isSprinting = true;
+                player.stamina = Math.max(0, player.stamina - 0.5);
+            } else {
+                player.stamina = Math.min(player.maxStamina, player.stamina + 0.25);
+            }
+
+            const currentSpeed = isSprinting ? player.sprintSpeed : player.speed;
+
+            // Move X axis with wall collision
+            player.x += moveX * currentSpeed;
+            for (let wall of walls) {
+                if (checkRectCollision(player.x, player.y, player.radius, wall)) {
+                    player.x -= moveX * currentSpeed;
+                    break;
+                }
+            }
+
+            // Move Y axis with wall collision
+            player.y += moveY * currentSpeed;
+            for (let wall of walls) {
+                if (checkRectCollision(player.x, player.y, player.radius, wall)) {
+                    player.y -= moveY * currentSpeed;
+                    break;
+                }
+            }
+
+            // Player Angle towards mouse target
+            player.angle = Math.atan2(mouse.worldY - player.y, mouse.worldX - player.x);
+
+            // Smooth Camera Follow
+            camera.x += (player.x - camera.width / 2 - camera.x) * 0.1;
+            camera.y += (player.y - camera.height / 2 - camera.y) * 0.1;
+            camera.x = Math.max(0, Math.min(WORLD_WIDTH - camera.width, camera.x));
+            camera.y = Math.max(0, Math.min(WORLD_HEIGHT - camera.height, camera.y));
+
+            // Bullets Update
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                let b = bullets[i];
+                b.x += b.vx;
+                b.y += b.vy;
+                b.life--;
+
+                // Wall Collision
+                let hit = false;
+                for (let wall of walls) {
+                    if (b.x >= wall.x && b.x <= wall.x + wall.w && b.y >= wall.y && b.y <= wall.y + wall.h) {
+                        hit = true;
+                        break;
+                    }
+                }
+
+                if (hit || b.life <= 0) {
+                    bullets.splice(i, 1);
+                    continue;
+                }
+
+                // Enemy Bullet Collision
+                for (let enemy of enemies) {
+                    if (Math.hypot(b.x - enemy.x, b.y - enemy.y) < enemy.radius + 4) {
+                        damageEnemy(enemy, b.damage);
+                        bullets.splice(i, 1);
+                        break;
+                    }
+                }
+            }
+
+            // Enemies Update & Procedural Audio Tracking
+            let closestEnemyDist = Infinity;
+
+            for (let enemy of enemies) {
+                const distToPlayer = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+                if (distToPlayer < closestEnemyDist) closestEnemyDist = distToPlayer;
+
+                // Move toward player
+                const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+                enemy.x += Math.cos(angle) * enemy.speed;
+                enemy.y += Math.sin(angle) * enemy.speed;
+
+                // Attack Player
+                if (distToPlayer < player.radius + enemy.radius) {
+                    if (enemy.attackCooldown <= 0) {
+                        const dmg = enemy.type === 'abomination' ? 30 : 12;
+                        player.health -= dmg;
+                        enemy.attackCooldown = 50;
+                        triggerScreenShake();
+                        audio.playMonsterGrowl();
+                        audio.playSplatter();
+
+                        // Player hit blood drop
+                        bloodSplatters.push({
+                            x: player.x + (Math.random() - 0.5) * 10,
+                            y: player.y + (Math.random() - 0.5) * 10,
+                            radius: Math.random() * 8 + 4
+                        });
+
+                        if (player.health <= 0) {
+                            gameOver();
+                        }
+                        updateHUD();
+                    }
+                }
+                if (enemy.attackCooldown > 0) enemy.attackCooldown--;
+            }
+
+            // Procedural Heartbeat sound rate based on enemy proximity & low health
+            if (closestEnemyDist < 400 || player.health < 40) {
+                const rate = Math.max(250, closestEnemyDist * 1.2);
+                audio.playHeartbeat(rate);
+            }
+
+            // Items Pickups
+            for (let i = items.length - 1; i >= 0; i--) {
+                let item = items[i];
+                if (Math.hypot(player.x - item.x, player.y - item.y) < player.radius + item.radius) {
+                    if (item.type === 'ammo') {
+                        if (player.weapon.reserve !== Infinity) {
+                            player.weapon.reserve += 16;
+                        }
+                        audio.playReload();
+                    } else if (item.type === 'medkit') {
+                        player.health = Math.min(player.maxHealth, player.health + 30);
+                    }
+                    items.splice(i, 1);
+                    updateHUD();
+                }
+            }
+
+            // Particles Update
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life--;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // Check Wave Completion
+            if (enemies.length === 0) {
+                wave++;
+                spawnWave();
+                updateHUD();
+            }
+
+            // Injury Vignette FX
+            const vignette = document.getElementById('vignette-overlay');
+            if (player.health < 40) {
+                vignette.classList.add('low-health-vignette');
+            } else {
+                vignette.classList.remove('low-health-vignette');
+            }
+        }
+
+        // --- Render Engine ---
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+
+            // 1. Floor Tile Map Grid
+            ctx.fillStyle = '#060609';
+            ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+            ctx.strokeStyle = '#0f0f17';
+            ctx.lineWidth = 2;
+            const gridSize = 100;
+            for (let x = 0; x < WORLD_WIDTH; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, WORLD_HEIGHT);
+                ctx.stroke();
+            }
+            for (let y = 0; y < WORLD_HEIGHT; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(WORLD_WIDTH, y);
+                ctx.stroke();
+            }
+
+            // 2. Persistent Blood Decals
+            for (let b of bloodSplatters) {
+                ctx.fillStyle = '#660707';
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Drops around main puddle
+                ctx.fillStyle = '#450a0a';
+                ctx.beginPath();
+                ctx.arc(b.x + b.radius * 0.6, b.y - b.radius * 0.4, b.radius * 0.3, 0, Math.PI * 2);
+                ctx.arc(b.x - b.radius * 0.5, b.y + b.radius * 0.5, b.radius * 0.25, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 3. Items (Ammo & Medkits)
+            for (let item of items) {
+                ctx.save();
+                ctx.shadowColor = item.type === 'ammo' ? '#f59e0b' : '#ef4444';
+                ctx.shadowBlur = 12;
+                ctx.fillStyle = item.type === 'ammo' ? '#d97706' : '#dc2626';
+                ctx.beginPath();
+                ctx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 9px monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(item.type === 'ammo' ? 'AMMO' : 'MED', item.x, item.y);
+                ctx.restore();
+            }
+
+            // 4. Structure Walls
+            for (let wall of walls) {
+                ctx.fillStyle = '#12121c';
+                ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+                ctx.strokeStyle = '#222233';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+            }
+
+            // 5. Bullets
+            ctx.fillStyle = '#fbbf24';
+            for (let b of bullets) {
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 6. Flying Particles (Blood / Sparks)
+            for (let p of particles) {
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 7. Mutated Enemies
+            for (let enemy of enemies) {
+                ctx.save();
+                ctx.translate(enemy.x, enemy.y);
+
+                // Monster Body
+                ctx.fillStyle = enemy.type === 'abomination' ? '#450a0a' : enemy.type === 'stalker' ? '#1c1917' : '#290606';
+                ctx.beginPath();
+                ctx.arc(0, 0, enemy.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Glowing Red Eyes
+                ctx.fillStyle = '#ef4444';
+                ctx.shadowColor = '#ef4444';
+                ctx.shadowBlur = 8;
+                ctx.beginPath();
+                ctx.arc(-5, -5, 3, 0, Math.PI * 2);
+                ctx.arc(5, -5, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // 8. Player Character
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(player.angle);
+
+            // Tactical Gear / Backpack
+            ctx.fillStyle = '#18181b';
+            ctx.fillRect(-12, -14, 18, 28);
+
+            // Player Helmet & Head
+            ctx.fillStyle = '#3f3f46';
+            ctx.beginPath();
+            ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#71717a';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Held Weapon Barrel
+            ctx.fillStyle = '#09090b';
+            if (player.weapon.type === 'melee') {
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillRect(4, 8, 25, 4); // Machete Blade
+            } else {
+                ctx.fillRect(6, -3, 24, 6); // Firearm Barrel
+            }
+
+            ctx.restore();
+            ctx.restore(); // End Camera Translation
+
+            // --- 9. Dynamic 2D Raycasting Flashlight & Fog Layer ---
+            ctx.save();
+            ctx.fillStyle = 'rgba(2, 2, 4, 0.97)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Cut Flashlight cone using destination-out composite mode
+            ctx.globalCompositeOperation = 'destination-out';
+
+            const playerScreenX = player.x - camera.x;
+            const playerScreenY = player.y - camera.y;
+
+            const coneAngle = Math.PI / 2.8; // Flashlight cone width (~65 degrees)
+            const range = 420;
+
+            const flashGrad = ctx.createRadialGradient(
+                playerScreenX, playerScreenY, 20,
+                playerScreenX, playerScreenY, range
+            );
+            flashGrad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+            flashGrad.addColorStop(0.7, 'rgba(0, 0, 0, 0.85)');
+            flashGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+            ctx.fillStyle = flashGrad;
+            ctx.beginPath();
+            ctx.moveTo(playerScreenX, playerScreenY);
+            ctx.arc(
+                playerScreenX, playerScreenY,
+                range,
+                player.angle - coneAngle / 2,
+                player.angle + coneAngle / 2
+            );
+            ctx.closePath();
+            ctx.fill();
+
+            // Soft Ambient Aura around Player Body
+            const bodyGlow = ctx.createRadialGradient(
+                playerScreenX, playerScreenY, 5,
+                playerScreenX, playerScreenY, 80
+            );
+            bodyGlow.addColorStop(0, 'rgba(0, 0, 0, 1)');
+            bodyGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = bodyGlow;
+            ctx.beginPath();
+            ctx.arc(playerScreenX, playerScreenY, 80, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('gameover-screen').classList.remove('hidden');
+            document.getElementById('final-stats').innerText = `Survived until Night ${wave} | ${kills} Abominations Purged`;
+        }
+
+        // Render Background Preview state when on Start Menu
+        function renderStartBackground() {
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+            ctx.fillStyle = '#060609';
+            ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+            
+            for (let wall of walls) {
+                ctx.fillStyle = '#12121c';
+                ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+                ctx.strokeStyle = '#222233';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+            }
+            ctx.restore();
+        }
+
+        // Main Animation Loop
+        function gameLoop(timestamp) {
+            const dt = timestamp - lastTime;
+            lastTime = timestamp;
+
+            if (gameState === 'PLAYING') {
+                update(dt);
+                render();
+            } else {
+                renderStartBackground();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Auto-run on load without waiting for click
+        window.addEventListener('DOMContentLoaded', () => {
+            resizeCanvas();
+            camera.x = Math.max(0, (WORLD_WIDTH - camera.width) / 2);
+            camera.y = Math.max(0, (WORLD_HEIGHT - camera.height) / 2);
+            requestAnimationFrame((ts) => {
+                lastTime = ts;
+                gameLoop(ts);
+            });
+        });
+
+        // Backup startup check if DOMContentLoaded fired
+        resizeCanvas();
+        camera.x = Math.max(0, (WORLD_WIDTH - camera.width) / 2);
+        camera.y = Math.max(0, (WORLD_HEIGHT - camera.height) / 2);
+        requestAnimationFrame((ts) => {
+            lastTime = ts;
+            gameLoop(ts);
+        });
+    </script>
+</body>
+</html>
